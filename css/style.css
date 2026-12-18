@@ -22,18 +22,19 @@
   --safe-t: env(safe-area-inset-top, 0px);
   --safe-b: env(safe-area-inset-bottom, 0px);
   --tabs-h: 58px;
+  --bar: color-mix(in srgb, var(--bg) 82%, transparent);
 }
 :root[data-theme="dark"] {
-  --bg: #0b1220; --card: #141d2f; --card-2: #19243a; --text: #eaf0fa; --muted: #8d9bb3;
+  --bg: #121d33; --card: #1c2841; --card-2: #212f4c; --text: #eaf0fa; --muted: #8d9bb3;
   --hair: rgba(255, 255, 255, .08); --line: #5eb0ff; --accent: #5eb0ff;
-  --cloud: #c9d4e6; --cloud-dark: #7d8aa3; --moon-dark: #222c42; --moon-ring: rgba(255, 255, 255, .15);
+  --cloud: #c9d4e6; --cloud-dark: #7d8aa3; --moon-dark: #2b3753; --moon-ring: rgba(255, 255, 255, .15);
   --night-band: rgba(0, 0, 20, .28); --rain: #4aa3ff; --snow: #b8def8; --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 6px 20px rgba(0, 0, 0, .25);
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme]) {
-    --bg: #0b1220; --card: #141d2f; --card-2: #19243a; --text: #eaf0fa; --muted: #8d9bb3;
+    --bg: #121d33; --card: #1c2841; --card-2: #212f4c; --text: #eaf0fa; --muted: #8d9bb3;
     --hair: rgba(255, 255, 255, .08); --line: #5eb0ff; --accent: #5eb0ff;
-    --cloud: #c9d4e6; --cloud-dark: #7d8aa3; --moon-dark: #222c42; --moon-ring: rgba(255, 255, 255, .15);
+    --cloud: #c9d4e6; --cloud-dark: #7d8aa3; --moon-dark: #2b3753; --moon-ring: rgba(255, 255, 255, .15);
     --night-band: rgba(0, 0, 20, .28); --rain: #4aa3ff; --snow: #b8def8; --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 6px 20px rgba(0, 0, 0, .25);
   }
 }
@@ -59,7 +60,7 @@ svg { display: block; }
   position: sticky; top: 0; z-index: 20;
   padding: calc(var(--safe-t) + 8px) 14px 8px;
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
-  background: color-mix(in srgb, var(--bg) 82%, transparent);
+  background: var(--bar);
   backdrop-filter: blur(14px) saturate(1.4); -webkit-backdrop-filter: blur(14px) saturate(1.4);
 }
 .place { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 6px 8px 6px 4px; border-radius: 12px; }
@@ -201,7 +202,7 @@ body[data-view="radar"] .topbar { position: fixed; left: 0; right: 0; }
 .moon small { font-size: 12px; }
 
 /* ---------- Tabs ---------- */
-.tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; display: flex; justify-content: center; gap: 6px; padding: 6px 16px calc(var(--safe-b) + 4px); height: calc(var(--tabs-h) + var(--safe-b)); background: color-mix(in srgb, var(--bg) 86%, transparent); backdrop-filter: blur(16px) saturate(1.4); -webkit-backdrop-filter: blur(16px) saturate(1.4); border-top: 1px solid var(--hair); }
+.tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; display: flex; justify-content: center; gap: 6px; padding: 6px 16px calc(var(--safe-b) + 4px); height: calc(var(--tabs-h) + var(--safe-b)); background: var(--bar); backdrop-filter: blur(16px) saturate(1.4); -webkit-backdrop-filter: blur(16px) saturate(1.4); border-top: 1px solid var(--hair); }
 .tabs button { flex: 1; max-width: 200px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; color: var(--muted); font-size: 11px; font-weight: 600; border-radius: 12px; }
 .tabs button svg { width: 24px; height: 24px; }
 .tabs button.on { color: var(--accent); }
@@ -256,6 +257,40 @@ input[type="range"] { width: 100%; accent-color: var(--accent); margin: 0; heigh
 .skel { border-radius: 22px; background: linear-gradient(100deg, var(--card) 30%, var(--card-2) 50%, var(--card) 70%); background-size: 300% 100%; animation: sh 1.4s infinite linear; margin-top: 12px; }
 .hero-s { height: 250px; margin-top: 6px; } .card-s { height: 200px; } .card-s.tall { height: 340px; }
 @keyframes sh { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+
+/* ---------- Sky mode: photo backgrounds + frosted glass ---------- */
+#skybg { display: none; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: var(--bg); }
+:root[data-theme="sky"] #skybg { display: block; }
+#skybg .skyl { position: absolute; inset: 0; background-size: cover; background-position: center; opacity: 0; transition: opacity .9s ease; }
+#skybg .skyl.on { opacity: 1; }
+
+/* Day tone: light glass, dark text */
+:root[data-theme="sky"][data-tone="day"] {
+  --bg: #dce8f6; --card: rgba(255, 255, 255, .64); --card-2: rgba(255, 255, 255, .5);
+  --text: #0c1829; --muted: #44546b; --hair: rgba(12, 24, 41, .13);
+  --bar: rgba(255, 255, 255, .5); --night-band: rgba(30, 50, 90, .10);
+  --shadow: 0 1px 2px rgba(10, 30, 60, .10), 0 8px 24px rgba(10, 30, 60, .12);
+}
+/* Night tone: dark glass, light text */
+:root[data-theme="sky"][data-tone="night"] {
+  --bg: #0e1628; --card: rgba(13, 22, 42, .58); --card-2: rgba(40, 56, 90, .5);
+  --text: #f0f4fc; --muted: #b3bfd4; --hair: rgba(255, 255, 255, .14);
+  --line: #7fc0ff; --accent: #7fc0ff;
+  --cloud: #c9d4e6; --cloud-dark: #8693ac; --moon-dark: #2b3753; --moon-ring: rgba(255, 255, 255, .18);
+  --night-band: rgba(0, 0, 20, .30); --rain: #5aadff; --snow: #c4e3fa;
+  --bar: rgba(8, 14, 28, .5);
+  --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 8px 24px rgba(0, 0, 0, .3);
+}
+:root[data-theme="sky"] .card,
+:root[data-theme="sky"] .alert { backdrop-filter: blur(18px) saturate(1.25); -webkit-backdrop-filter: blur(18px) saturate(1.25); }
+:root[data-theme="sky"] .hero[class] { background: rgba(6, 22, 50, .30); backdrop-filter: blur(16px) saturate(1.2); -webkit-backdrop-filter: blur(16px) saturate(1.2); box-shadow: var(--shadow), inset 0 0 0 1px rgba(255, 255, 255, .16); text-shadow: 0 1px 8px rgba(0, 0, 0, .25); }
+:root[data-theme="sky"] .hero .chip { background: rgba(255, 255, 255, .15); }
+:root[data-theme="sky"] .notice { color: var(--text); background: var(--card); border-radius: 12px; padding: 6px 10px; }
+:root[data-theme="sky"] .foot { color: var(--text); background: var(--card); border-radius: 14px; padding: 10px; backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
+:root[data-theme="sky"] .sheet { background: color-mix(in srgb, var(--bg) 94%, transparent); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); }
+:root[data-theme="sky"][data-tone="night"] .alert { background: #3a2e0c; color: #ffe7a6; border-color: #6b5517; }
+:root[data-theme="sky"][data-tone="night"] .alert.warning { background: #44181a; color: #ffd3cf; border-color: #7a2d30; }
+:root[data-theme="sky"][data-tone="night"] .alert.advisory, :root[data-theme="sky"][data-tone="night"] .alert.statement { background: #13263f; color: #cfe3fb; border-color: #274a73; }
 
 @media (min-width: 700px) {
   .topbar { padding-left: max(14px, calc(50vw - 280px)); padding-right: max(14px, calc(50vw - 280px)); }

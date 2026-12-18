@@ -17,10 +17,12 @@
 <link rel="stylesheet" href="css/style.css">
 <script>
   // Apply saved theme before first paint (avoids a flash of the wrong theme).
-  try { var s = JSON.parse(localStorage.getItem('wx.settings.v1') || '{}'); if (s.theme === 'light' || s.theme === 'dark') document.documentElement.setAttribute('data-theme', s.theme); } catch (e) {}
+  try { var s = JSON.parse(localStorage.getItem('wx.settings.v1') || '{}'); if (s.theme === 'light' || s.theme === 'dark' || s.theme === 'sky') document.documentElement.setAttribute('data-theme', s.theme); document.documentElement.setAttribute('data-tone', s.lastTone === 'night' ? 'night' : 'day'); } catch (e) {}
 </script>
 </head>
 <body data-view="weather">
+
+<div id="skybg" aria-hidden="true"><div class="skyl"></div><div class="skyl"></div></div>
 
 <header class="topbar">
   <button id="placeBtn" class="place" aria-label="Change location">

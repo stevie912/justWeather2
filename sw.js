@@ -1,6 +1,6 @@
 // Service worker: caches the app shell so the app opens instantly (and offline).
 // Weather data itself is NOT handled here; the app caches its own last forecast.
-const VERSION = 'wx-shell-v1';
+const VERSION = 'wx-shell-v2';
 const SHELL = [
   './', 'index.html', 'manifest.webmanifest', 'css/style.css',
   'js/main.js', 'js/api.js', 'js/consensus.js', 'js/ui.js', 'js/icons.js', 'js/util.js', 'js/store.js', 'js/radar.js',

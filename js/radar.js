@@ -153,6 +153,7 @@ export function showRadar({ lat, lon, dark, kindHint }) {
 export function hideRadar() { state.visible = false; stop(); }
 
 export function setRadarTheme(dark) {
+  if (state.dark === dark) return;
   state.dark = dark;
   if (map) applyBasemap();
 }

@@ -14,13 +14,59 @@ const app = { place: null, data: null, view: 'weather', fetching: false, lastFet
 
 // ---- theme ---------------------------------------------------------------------
 const darkMQ = window.matchMedia('(prefers-color-scheme: dark)');
-const isDark = () => { const t = getSettings().theme; return t === 'dark' || (t === 'auto' && darkMQ.matches); };
+// Sky mode: photo backgrounds. Daytime picks one of three at random (on open and on every refresh);
+// night uses the dusk photo. The glass tint (light/dark) follows whether it is day or night at the place.
+const SKY = {
+  day: ['bkgs/sky_grad_day_s.jpg', 'bkgs/sky_grad_day_k.jpg', 'bkgs/sky_grad_day.jpg'],
+  night: ['bkgs/sky_grad_tab_v.jpg'],
+};
+const skyPick = { day: SKY.day[0], night: SKY.night[0] };
+let skyShown = '';
+
+function rerollSky() {
+  const others = SKY.day.filter((u) => u !== skyPick.day); // never the same photo twice in a row
+  skyPick.day = others[Math.floor(Math.random() * others.length)];
+  skyPick.night = SKY.night[Math.floor(Math.random() * SKY.night.length)];
+}
+
+const currentTone = () => {
+  const h = app.data?.hourly?.[app.data.nowIdx];
+  return h ? (h.day ? 'day' : 'night') : (getSettings().lastTone || 'day');
+};
+
+const isDark = () => {
+  const t = getSettings().theme;
+  return t === 'dark' || (t === 'auto' && darkMQ.matches) || (t === 'sky' && currentTone() === 'night');
+};
+
+function applySky() {
+  const root = document.documentElement;
+  const tone = currentTone();
+  root.setAttribute('data-tone', tone);
+  if (getSettings().theme !== 'sky') return;
+  if (app.data && !app.data.error && getSettings().lastTone !== tone) setSettings({ lastTone: tone });
+  const url = skyPick[tone];
+  if (url === skyShown) return;
+  const img = new Image();
+  img.onload = () => {
+    if (skyPick[currentTone()] !== url) return; // superseded while loading
+    const layers = [...document.querySelectorAll('#skybg .skyl')];
+    const next = layers.find((l) => !l.classList.contains('on')) || layers[0];
+    next.style.backgroundImage = `url("${url}")`;
+    layers.forEach((l) => l.classList.toggle('on', l === next));
+    skyShown = url;
+  };
+  img.src = url;
+}
 
 function applyTheme() {
   const t = getSettings().theme;
   if (t === 'auto') document.documentElement.removeAttribute('data-theme');
   else document.documentElement.setAttribute('data-theme', t);
-  document.querySelector('meta[name="theme-color"]').setAttribute('content', isDark() ? '#0b1220' : '#eef2f7');
+  applySky();
+  const light = t === 'sky' ? '#cfe0f3' : '#eef2f7';
+  const dark = t === 'sky' ? '#0e1628' : '#121d33';
+  document.querySelector('meta[name="theme-color"]').setAttribute('content', isDark() ? dark : light);
   setRadarTheme(isDark());
 }
 darkMQ.addEventListener('change', () => { applyTheme(); if (app.view === 'radar') openRadar(); });
@@ -142,6 +188,7 @@ function renderAll() {
   if (!d) { w.innerHTML = skeleton(); return; }
   if (d.error) { w.innerHTML = `<div class="card errcard"><b>Couldn’t load the forecast.</b><p>Check your connection and try again.</p><button class="btn" id="retry">Retry</button></div>`; return; }
   w.innerHTML = renderWeather(d, s);
+  if (s.theme === 'sky') applyTheme();
   document.body.dataset.sky = w.querySelector('.hero')?.className.split(' ').pop() || '';
 }
 
@@ -177,7 +224,7 @@ function renderSettings() {
   const s = getSettings();
   $('settingsBody').innerHTML = `
     <div class="row"><span>Units</span>${seg('units', [['metric', '°C · km/h · mm'], ['imperial', '°F · mph · in']], s.units)}</div>
-    <div class="row"><span>Appearance</span>${seg('theme', [['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark']], s.theme)}</div>
+    <div class="row"><span>Appearance</span>${seg('theme', [['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark'], ['sky', 'Sky']], s.theme)}</div>
     <div class="row"><span>Clock</span>${seg('clock24', [[false, '12-hour'], [true, '24-hour']], s.clock24)}</div>
     <p class="fine">Forecast values are a consensus (median) of six weather models; precipitation chance is the share of models that produce precipitation. Settings and your last forecast are saved on this device.</p>`;
 }
@@ -206,7 +253,7 @@ async function choose(id) {
 function bind() {
   $('placeBtn').addEventListener('click', () => { renderLocations(); $('searchInput').value = ''; openSheet('locSheet'); });
   $('settingsBtn').addEventListener('click', () => { renderSettings(); openSheet('settingsSheet'); });
-  $('refresh').addEventListener('click', async () => { const p = await resolvePlace(); await load(p, { force: true }); if (app.view === 'radar') openRadar(); });
+  $('refresh').addEventListener('click', async () => { rerollSky(); applySky(); const p = await resolvePlace(); await load(p, { force: true }); if (app.view === 'radar') openRadar(); });
   $('scrim').addEventListener('click', closeSheets);
   document.querySelectorAll('.sheet .close').forEach((b) => b.addEventListener('click', closeSheets));
   $('tabs').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) setView(b.dataset.view); });
@@ -248,7 +295,7 @@ function bind() {
 
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible' || !app.place) return;
-    if (Date.now() - app.lastFetch > REFRESH_AFTER_MS) resolvePlace().then((p) => load(p, { force: true }).then(() => { if (app.view === 'radar') openRadar(); }));
+    if (Date.now() - app.lastFetch > REFRESH_AFTER_MS) { rerollSky(); applySky(); resolvePlace().then((p) => load(p, { force: true }).then(() => { if (app.view === 'radar') openRadar(); })); }
     else if (app.data && !app.data.error) { app.data = { ...build(app.data), stale: false }; renderAll(); if (app.view === 'radar') openRadar(); }
   });
   window.addEventListener('online', () => app.place && resolvePlace().then((p) => load(p, { force: true })));
@@ -256,6 +303,7 @@ function bind() {
 
 // ---- start ------------------------------------------------------------------------------------------
 async function start() {
+  skyPick.day = SKY.day[Math.floor(Math.random() * SKY.day.length)];
   applyTheme();
   requestPersistence();
   $('refresh').innerHTML = UI_ICONS.refresh;
