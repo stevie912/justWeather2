@@ -80,6 +80,15 @@ function hero(s, f) {
   </section>`;
 }
 
+// ---- hyperlocal entry card ---------------------------------------------------------------
+function hyperCard(f) {
+  return `<section class="card tap hyper-card" data-hyper role="button" tabindex="0" aria-label="Open hyperlocal forecast">
+    <div class="hc-ico">${UI_ICONS.radar}</div>
+    <div class="hc-txt"><b>Hyperlocal</b><small>Radar nowcast &amp; high-res model · ${f.imp ? '60 mi' : '100 km'} · next 6 h</small></div>
+    <svg class="dchev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+  </section>`;
+}
+
 // ---- alerts ------------------------------------------------------------------
 export function alertsHtml(alerts, h24) {
   if (!alerts?.length) return '';
@@ -256,6 +265,7 @@ export function renderWeather(s, settings) {
     ${stale}
     ${alertsHtml(s.alerts, h24)}
     ${hero(s, f)}
+    ${hyperCard(f)}
     ${hourlySection(s, f, h24)}
     ${dailySection(s, f)}
     ${sunMoon(s, h24)}

@@ -3,6 +3,8 @@ import { buildHourly, buildDaily } from './consensus.js';
 import { feelsLike } from './util.js';
 import { renderWeather, esc } from './ui.js';
 import { renderDayDetail } from './day.js';
+import { renderHyper, leaveHyper, resetHyper, hyperClick, hyperSlider } from './hyper.js';
+import { fmt } from './util.js';
 import { UI_ICONS } from './icons.js';
 import { getSettings, setSettings, savePlace, removePlace, loadCache, saveCache, requestPersistence } from './store.js';
 import { showRadar, hideRadar, setRadarTheme, initRadarControls } from './radar.js';
@@ -11,7 +13,7 @@ const $ = (id) => document.getElementById(id);
 const TORONTO = { lat: 43.65, lon: -79.38 };
 const REFRESH_AFTER_MS = 10 * 60 * 1000;
 
-const app = { place: null, data: null, view: 'weather', fetching: false, lastFetch: 0, gpsNote: '', day: null, mainScroll: 0 };
+const app = { place: null, data: null, view: 'weather', fetching: false, lastFetch: 0, gpsNote: '', day: null, hyper: false, hyperKind: null, mainScroll: 0 };
 
 // ---- theme ---------------------------------------------------------------------
 const darkMQ = window.matchMedia('(prefers-color-scheme: dark)');
@@ -145,6 +147,7 @@ async function fetchAll(place) {
 
 async function load(place, { force = false } = {}) {
   if (app.fetching) return;
+  if (force) resetHyper();
   app.place = place;
   const cached = loadCache(place.id);
   const sameSpot = cached && Math.abs(cached.place.lat - place.lat) < 0.2 && Math.abs(cached.place.lon - place.lon) < 0.2;
@@ -188,6 +191,8 @@ function renderAll() {
   const w = $('weather');
   if (!d) { w.innerHTML = skeleton(); return; }
   if (d.error) { w.innerHTML = `<div class="card errcard"><b>Couldn’t load the forecast.</b><p>Check your connection and try again.</p><button class="btn" id="retry">Retry</button></div>`; return; }
+  if (app.hyper) { renderHyper(w, hyperCtx()); if (s.theme === 'sky') applyTheme(); return; }
+  leaveHyper();
   if (app.day) {
     const html = renderDayDetail(d, s, app.day);
     if (html) { w.innerHTML = html; centerStrip(); if (s.theme === 'sky') applyTheme(); return; }
@@ -205,23 +210,34 @@ function centerStrip() {
   if (now) st.scrollLeft = Math.max(0, now.offsetLeft - 24);
 }
 
-function showDay(date, push) {
-  const had = !!app.day;
+function hyperCtx() {
+  const s = getSettings();
+  const cur = app.data?.hourly?.[app.data.nowIdx];
+  const t = app.data?.eccc?.temp ?? cur?.temp;
+  return { place: app.place, f: fmt(s.units), h24: s.clock24, dark: isDark(), kind: app.hyperKind || (t !== undefined && t <= 0.5 ? 'snow' : 'rain') };
+}
+
+// A "detail" is either a single-day view ({day}) or the hyperlocal view ({hyper}).
+function showDetail(state, push) {
+  const had = app.day || app.hyper;
   if (!had) app.mainScroll = $('weather').scrollTop;
-  app.day = date;
-  if (push) { if (had) history.replaceState({ day: date }, ''); else history.pushState({ day: date }, ''); }
+  app.day = state.day || null;
+  app.hyper = !!state.hyper;
+  if (push) { if (had) history.replaceState(state, ''); else history.pushState(state, ''); }
   renderAll();
   $('weather').scrollTop = 0;
 }
+const showDay = (date, push) => showDetail({ day: date }, push);
+const showHyper = (push) => showDetail({ hyper: true }, push);
 
-function hideDay() {
-  if (!app.day) return;
-  app.day = null;
+function hideDetail() {
+  if (!app.day && !app.hyper) return;
+  app.day = null; app.hyper = false;
   renderAll();
   $('weather').scrollTop = app.mainScroll || 0;
 }
 
-function closeDay() { if (history.state?.day) history.back(); else hideDay(); }
+function closeDay() { if (history.state?.day || history.state?.hyper) history.back(); else hideDetail(); }
 
 const skeleton = () => `<div class="skel hero-s"></div><div class="skel card-s"></div><div class="skel card-s tall"></div>`;
 
@@ -289,23 +305,28 @@ function bind() {
   document.querySelectorAll('.sheet .close').forEach((b) => b.addEventListener('click', closeSheets));
   $('tabs').addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return;
-    if (b.dataset.view === 'weather' && app.view === 'weather' && app.day) { closeDay(); return; } // tapping the active tab goes back to the overview
+    if (b.dataset.view === 'weather' && app.view === 'weather' && (app.day || app.hyper)) { closeDay(); return; } // tapping the active tab goes back to the overview
     setView(b.dataset.view);
   });
   $('weather').addEventListener('click', (e) => {
     if (e.target.id === 'retry') { resolvePlace().then((p) => load(p, { force: true })); return; }
+    if (app.hyper && hyperClick(e, $('weather'), hyperCtx(), (k) => { app.hyperKind = k; resetHyper(); renderAll(); })) return;
     if (e.target.closest('[data-act="back"]')) { closeDay(); return; }
+    if (e.target.closest('[data-hyper]')) { showHyper(true); return; }
     const t = e.target.closest('[data-day]');
     if (t) showDay(t.dataset.day, true);
   });
+  $('weather').addEventListener('input', (e) => { if (app.hyper) hyperSlider(e); });
   $('weather').addEventListener('keydown', (e) => {
     if (e.key !== 'Enter' && e.key !== ' ') return;
+    const h = e.target.closest?.('[data-hyper][role="button"]');
+    if (h) { e.preventDefault(); showHyper(true); return; }
     const t = e.target.closest?.('[data-day][role="button"]');
     if (t) { e.preventDefault(); showDay(t.dataset.day, true); }
   });
   window.addEventListener('popstate', (e) => {
-    if (e.state?.day) showDay(e.state.day, false);
-    else hideDay();
+    if (e.state?.day || e.state?.hyper) showDetail(e.state, false);
+    else hideDetail();
   });
 
   $('settingsBody').addEventListener('click', (e) => {
@@ -352,7 +373,7 @@ function bind() {
 
 // ---- start ------------------------------------------------------------------------------------------
 async function start() {
-  if (history.state?.day) history.replaceState(null, ''); // a reload must not resurrect an old day view
+  if (history.state?.day || history.state?.hyper) history.replaceState(null, ''); // a reload must not resurrect an old day view
   skyPick.day = SKY.day[Math.floor(Math.random() * SKY.day.length)];
   applyTheme();
   requestPersistence();
