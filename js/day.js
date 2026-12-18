@@ -188,6 +188,10 @@ export function renderDayDetail(s, settings, date) {
       ${periodCard('Night', `${clockTime(day.sunset, h24)} – ${next?.sunrise ? clockTime(next.sunrise, h24) : '…'}`, np, false, f, h24)}
     </div>
 
+    <section class="card"><h2>Hour by hour <small>wind in ${f.windUnit}</small></h2>
+      ${hourlyStripFor(hours, f, h24, { nowI: isToday ? nowI : -1, id: 'dstrip' })}
+    </section>
+
     <section class="card"><h2>Temperature &amp; precipitation <small>${hours.length > 1 ? 'hourly' : ''}</small></h2>
       ${hourlyChart(hours, f, h24, { nowI: isToday ? nowI : -1, feels: true })}
     </section>
@@ -200,11 +204,7 @@ export function renderDayDetail(s, settings, date) {
       ${tiles(hours, f)}
     </section>
 
-    <section class="card"><h2>Hour by hour <small>wind in ${f.windUnit}</small></h2>
-      ${hourlyStripFor(hours, f, h24, { nowI: isToday ? nowI : -1, id: 'dstrip' })}
-    </section>
-
-    ${sunMoon(s, h24, s.daily.find((d) => d.date === date), isToday)}
+    ${sunMoon(s, h24, s.daily.find((d) => d.date === date), isToday, date)}
     ${modelTable(s, day, f)}
   </div>`;
 }

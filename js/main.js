@@ -3,6 +3,7 @@ import { buildHourly, buildDaily } from './consensus.js';
 import { feelsLike } from './util.js';
 import { renderWeather, esc } from './ui.js';
 import { renderDayDetail } from './day.js';
+import { skyHtml, loadAurora, setAstroPlace } from './astro.js';
 import { renderHyper, leaveHyper, resetHyper, hyperClick, hyperSlider } from './hyper.js';
 import { fmt } from './util.js';
 import { UI_ICONS } from './icons.js';
@@ -70,7 +71,7 @@ function applyTheme() {
   const light = t === 'sky' ? '#cfe0f3' : '#eef2f7';
   const dark = t === 'sky' ? '#0e1628' : '#121d33';
   document.querySelector('meta[name="theme-color"]').setAttribute('content', isDark() ? dark : light);
-  setRadarTheme(isDark());
+  setRadarTheme(false); // radar maps stay light in every mode
 }
 darkMQ.addEventListener('change', () => { applyTheme(); if (app.view === 'radar') openRadar(); });
 
@@ -188,6 +189,8 @@ function renderAll() {
   $('placeName').textContent = name;
   $('placeSub').textContent = app.gpsNote || '';
   $('placeSub').hidden = !app.gpsNote;
+  syncTabs();
+  if (app.place) setAstroPlace(app.place.lat, app.place.lon);
   const w = $('weather');
   if (!d) { w.innerHTML = skeleton(); return; }
   if (d.error) { w.innerHTML = `<div class="card errcard"><b>Couldn’t load the forecast.</b><p>Check your connection and try again.</p><button class="btn" id="retry">Retry</button></div>`; return; }
@@ -195,12 +198,18 @@ function renderAll() {
   leaveHyper();
   if (app.day) {
     const html = renderDayDetail(d, s, app.day);
-    if (html) { w.innerHTML = html; centerStrip(); if (s.theme === 'sky') applyTheme(); return; }
+    if (html) { w.innerHTML = html; centerStrip(); loadAurora().then(updateSky); if (s.theme === 'sky') applyTheme(); return; }
     app.day = null; // that day is no longer in the forecast
   }
   w.innerHTML = renderWeather(d, s);
+  loadAurora().then(updateSky);
   if (s.theme === 'sky') applyTheme();
   document.body.dataset.sky = w.querySelector('.hero')?.className.split(' ').pop() || '';
+}
+
+function updateSky() {
+  if (!app.data || app.data.error) return;
+  document.querySelectorAll('.astrow').forEach((el) => { el.innerHTML = skyHtml(app.data, el.dataset.date || null); });
 }
 
 // ---- single-day detail ------------------------------------------------------------------
@@ -214,7 +223,7 @@ function hyperCtx() {
   const s = getSettings();
   const cur = app.data?.hourly?.[app.data.nowIdx];
   const t = app.data?.eccc?.temp ?? cur?.temp;
-  return { place: app.place, f: fmt(s.units), h24: s.clock24, dark: isDark(), kind: app.hyperKind || (t !== undefined && t <= 0.5 ? 'snow' : 'rain') };
+  return { place: app.place, f: fmt(s.units), h24: s.clock24, dark: false, kind: app.hyperKind || (t !== undefined && t <= 0.5 ? 'snow' : 'rain') };
 }
 
 // A "detail" is either a single-day view ({day}) or the hyperlocal view ({hyper}).
@@ -245,15 +254,20 @@ const skeleton = () => `<div class="skel hero-s"></div><div class="skel card-s">
 function setView(v) {
   app.view = v;
   document.body.dataset.view = v;
-  document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('on', b.dataset.view === v));
+  syncTabs();
   if (v === 'radar') openRadar(); else hideRadar();
+}
+
+function syncTabs() {
+  const cur = app.view === 'radar' ? 'radar' : app.hyper ? 'hyper' : 'weather';
+  document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('on', b.dataset.view === cur));
 }
 
 function openRadar() {
   const p = app.place; if (!p) return;
   const cur = app.data?.hourly?.[app.data.nowIdx];
   const t = app.data?.eccc?.temp ?? cur?.temp;
-  showRadar({ lat: p.lat, lon: p.lon, dark: isDark(), kindHint: t !== undefined && t <= 0.5 ? 'snow' : 'rain' });
+  showRadar({ lat: p.lat, lon: p.lon, dark: false, kindHint: t !== undefined && t <= 0.5 ? 'snow' : 'rain' });
 }
 
 // ---- sheets ----------------------------------------------------------------------------------
@@ -305,8 +319,10 @@ function bind() {
   document.querySelectorAll('.sheet .close').forEach((b) => b.addEventListener('click', closeSheets));
   $('tabs').addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return;
-    if (b.dataset.view === 'weather' && app.view === 'weather' && (app.day || app.hyper)) { closeDay(); return; } // tapping the active tab goes back to the overview
-    setView(b.dataset.view);
+    const v = b.dataset.view;
+    if (v === 'hyper') { if (app.view !== 'weather') setView('weather'); if (!app.hyper) showHyper(true); return; }
+    if (v === 'weather' && app.view === 'weather' && (app.day || app.hyper)) { closeDay(); return; } // tapping the active tab goes back to the overview
+    setView(v);
   });
   $('weather').addEventListener('click', (e) => {
     if (e.target.id === 'retry') { resolvePlace().then((p) => load(p, { force: true })); return; }
@@ -381,6 +397,7 @@ async function start() {
   $('settingsBtn').innerHTML = UI_ICONS.gear;
   $('pinIcon').innerHTML = UI_ICONS.pin;
   $('tabWeather').innerHTML = UI_ICONS.weather + '<span>Weather</span>';
+  $('tabHyper').innerHTML = UI_ICONS.hyper + '<span>Hyperlocal</span>';
   $('tabRadar').innerHTML = UI_ICONS.radar + '<span>Radar</span>';
   $('radarMe').innerHTML = UI_ICONS.gps;
   $('radarPlay').innerHTML = UI_ICONS.pause;

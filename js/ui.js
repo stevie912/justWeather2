@@ -2,6 +2,7 @@
 
 import { icon, iconFromText, windArrow, moonIcon, UI_ICONS } from './icons.js';
 import { fmt, compass, moonPhase, hourLabel, wall, feelsLike, isNum } from './util.js';
+import { skyHtml } from './astro.js';
 import { nextChange } from './consensus.js';
 
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -77,15 +78,6 @@ function hero(s, f) {
     </div>
     ${next ? `<div class="next ${next.type}">${next.text}</div>` : ''}
     <div class="more">Full details for today <span aria-hidden="true">›</span></div>
-  </section>`;
-}
-
-// ---- hyperlocal entry card ---------------------------------------------------------------
-function hyperCard(f) {
-  return `<section class="card tap hyper-card" data-hyper role="button" tabindex="0" aria-label="Open hyperlocal forecast">
-    <div class="hc-ico">${UI_ICONS.radar}</div>
-    <div class="hc-txt"><b>Hyperlocal</b><small>Radar nowcast &amp; high-res model · ${f.imp ? '60 mi' : '100 km'} · next 6 h</small></div>
-    <svg class="dchev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
   </section>`;
 }
 
@@ -203,6 +195,7 @@ function dailySection(s, f) {
   if (!days.length) return '';
   const min = Math.min(...days.map((d) => d.lo)), max = Math.max(...days.map((d) => d.hi));
   const span = max - min || 1;
+  const maxAmt = Math.max(8, ...days.map((d) => d.amount || 0)); // mm; a full bar is the week's wettest day (at least 8 mm)
   const rows = days.map((d, i) => {
     const left = ((d.lo - min) / span) * 100, width = Math.max(6, ((d.hi - d.lo) / span) * 100);
     const wet = d.pop >= 0.1;
@@ -211,13 +204,17 @@ function dailySection(s, f) {
     return `<div class="drow tap" data-day="${esc(d.date)}" role="button" tabindex="0" aria-label="Details for ${esc(d.dow)}">
       <div class="d-day"><b>${i === 0 ? 'Today' : d.dow}</b><span class="dots a${d.agreement}" title="${agreeText}" aria-label="${agreeText}">${dots}</span></div>
       <div class="d-ico">${icon(d.cond.icon, true)}</div>
-      <div class="d-pr">${wet ? `<span class="pp">${UI_ICONS.drop}${pct10(d.pop)}%</span><span class="pa">${d.amount >= 0.1 ? amountText(f, d.amount, d.snowAmt, d.snowFrac) : ''}</span>` : ''}</div>
-      <div class="d-rng"><span class="lo">${f.temp(d.lo)}°</span><div class="rbar"><i style="left:${left.toFixed(1)}%;width:${width.toFixed(1)}%"></i></div><span class="hi">${f.temp(d.hi)}°</span></div>
+      <div class="d-g">
+        <div class="gcell" title="Precipitation: chance and amount"><div class="pbar"><i class="${d.snowFrac > 0.5 ? 'snow' : ''}" style="width:${wet ? Math.max(9, Math.min(100, ((d.amount || 0) / maxAmt) * 100)).toFixed(1) : 0}%;opacity:${wet ? (0.4 + 0.6 * Math.min(1, d.pop)).toFixed(2) : 1}"></i></div>
+          <div class="gl ${wet ? 'p' : 'dry'}">${wet ? `${pct10(d.pop)}%${d.amount >= 0.1 ? ` · ${amountText(f, d.amount, d.snowAmt, d.snowFrac)}` : ''}` : '–'}</div></div>
+        <div class="gcell" title="Low and high temperature"><div class="rbar"><i style="left:${left.toFixed(1)}%;width:${width.toFixed(1)}%"></i></div>
+          <div class="gl t"><span class="lo">${f.temp(d.lo)}°</span><span class="hi">${f.temp(d.hi)}°</span></div></div>
+      </div>
       <div class="d-w">${windArrow(d.dir)}<span>${f.wind(d.wind)}</span></div>
       <svg class="dchev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
     </div>`;
   }).join('');
-  return `<section class="card"><h2>7-day <small>wind in ${f.windUnit} · <span class="legend"><span class="dots a3"><i class="on"></i><i class="on"></i><i class="on"></i></span> model agreement</span></small></h2><div class="daily">${rows}</div></section>`;
+  return `<section class="card"><h2>7-day <small><span class="lg"><i class="pl"></i>wet</span> <span class="lg"><i class="tl"></i>temp</span> <span class="lg">${f.windUnit}</span> <span class="legend"><span class="dots a3"><i class="on"></i><i class="on"></i><i class="on"></i></span> agree</span></small></h2><div class="daily">${rows}</div></section>`;
 }
 
 // ---- sun & moon ------------------------------------------------------------------------
@@ -245,13 +242,13 @@ export function sunArc(s, t, h24, live = true) {
   </svg>`;
 }
 
-export function sunMoon(s, h24, t = s.daily[0], live = true) {
+export function sunMoon(s, h24, t = s.daily[0], live = true, skyDate = null) {
   const m = moonPhase(live ? new Date() : new Date(t.date + 'T12:00:00Z'));
   return `<section class="card"><h2>Sun &amp; moon</h2>
     <div class="sunmoon">
       <div class="sun">${sunArc(s, t, h24, live)}</div>
       <div class="moon">${moonIcon(m, 48)}<div><b>${m.name}</b><small>${Math.round(m.illum * 100)}% lit</small></div></div>
-    </div></section>`;
+    </div><div class="astrow" data-date="${skyDate || ''}">${skyHtml(s, skyDate)}</div></section>`;
 }
 
 // ---- whole page -------------------------------------------------------------------------
@@ -265,7 +262,6 @@ export function renderWeather(s, settings) {
     ${stale}
     ${alertsHtml(s.alerts, h24)}
     ${hero(s, f)}
-    ${hyperCard(f)}
     ${hourlySection(s, f, h24)}
     ${dailySection(s, f)}
     ${sunMoon(s, h24)}

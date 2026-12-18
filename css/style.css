@@ -264,7 +264,7 @@ input[type="range"] { width: 100%; accent-color: var(--accent); margin: 0; heigh
 .tap { cursor: pointer; }
 .hero.tap:active { filter: brightness(.96); }
 .hero .more { margin-top: 8px; text-align: center; font-size: 12.5px; opacity: .85; }
-.drow { grid-template-columns: 46px 34px 54px minmax(0, 1fr) 36px 10px; }
+.drow { grid-template-columns: 46px 34px minmax(0, 1fr) 36px 10px; }
 .drow.tap { border-radius: 10px; }
 .drow.tap:active { background: var(--hair); }
 .dchev { width: 10px; height: 14px; color: var(--muted); opacity: .65; }
@@ -413,3 +413,33 @@ input[type="range"] { width: 100%; accent-color: var(--accent); margin: 0; heigh
 /* Sky mode: keep the day-view header readable over the photo */
 :root[data-theme="sky"] .dback, :root[data-theme="sky"] .dtitle { background: var(--card); border-radius: 14px; padding: 6px 12px; backdrop-filter: blur(18px) saturate(1.25); -webkit-backdrop-filter: blur(18px) saturate(1.25); box-shadow: var(--shadow); }
 :root[data-theme="sky"] .dback { padding-left: 6px; }
+
+/* 7-day: wetness graph (left) + temperature graph (right) */
+.d-g { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: start; min-width: 0; }
+.gcell { min-width: 0; }
+.pbar { height: 5px; border-radius: 3px; background: var(--hair); position: relative; overflow: hidden; }
+.pbar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; background: var(--rain); }
+.pbar i.snow { background: var(--snow); box-shadow: inset 0 0 0 1px var(--rain); }
+.gl { margin-top: 3px; font-size: 11.5px; line-height: 1.15; white-space: nowrap; }
+.gl.p { color: var(--rain); font-weight: 650; }
+.gl.dry { color: var(--muted); opacity: .6; }
+.gl.t { display: flex; justify-content: space-between; }
+.gl.t .lo { color: var(--muted); font-size: 12.5px; }
+.gl.t .hi { font-weight: 650; font-size: 12.5px; }
+.lg { display: inline-flex; align-items: center; gap: 3px; }
+.lg i { width: 12px; height: 5px; border-radius: 3px; display: inline-block; }
+.lg .pl { background: var(--rain); }
+.lg .tl { background: linear-gradient(90deg, var(--bar-a), var(--bar-b)); }
+
+/* sky events */
+.astro { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--hair); }
+.astro h3 { margin: 0 0 6px; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); font-weight: 650; }
+.ae { display: flex; gap: 10px; align-items: flex-start; padding: 5px 0; }
+.ae .ak { flex: none; min-width: 58px; text-align: center; font-size: 10.5px; font-weight: 700; padding: 3px 6px; border-radius: 8px; color: #fff; background: #7a5af8; }
+.ae.k-meteors .ak { background: #e8590c; }
+.ae.k-eclipse .ak { background: #b02a37; }
+.ae.k-aurora .ak { background: #12a77a; }
+.ae.weak .ak { opacity: .7; }
+.ae b { font-size: 14px; }
+.ae em { font-style: normal; font-size: 12px; color: var(--accent); font-weight: 650; margin-left: 4px; }
+.ae small { display: block; font-size: 12px; color: var(--muted); line-height: 1.35; margin-top: 1px; }

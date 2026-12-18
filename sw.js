@@ -1,9 +1,9 @@
 // Service worker: caches the app shell so the app opens instantly (and offline).
 // Weather data itself is NOT handled here; the app caches its own last forecast.
-const VERSION = 'wx-shell-v5';
+const VERSION = 'wx-shell-v6';
 const SHELL = [
   './', 'index.html', 'manifest.webmanifest', 'css/style.css',
-  'js/main.js', 'js/api.js', 'js/consensus.js', 'js/ui.js', 'js/icons.js', 'js/util.js', 'js/store.js', 'js/radar.js', 'js/day.js', 'js/hyper.js', 'js/nowcast.js', 'js/palette.js',
+  'js/main.js', 'js/api.js', 'js/consensus.js', 'js/ui.js', 'js/icons.js', 'js/util.js', 'js/store.js', 'js/radar.js', 'js/day.js', 'js/hyper.js', 'js/nowcast.js', 'js/palette.js', 'js/astro.js',
   'vendor/leaflet.js', 'vendor/leaflet.css',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png',
 ];
