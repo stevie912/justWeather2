@@ -1,0 +1,285 @@
+import { fetchForecast, fetchAstro, fetchECCC, fetchAlerts, searchPlaces } from './api.js';
+import { buildHourly, buildDaily } from './consensus.js';
+import { feelsLike } from './util.js';
+import { renderWeather, esc } from './ui.js';
+import { UI_ICONS } from './icons.js';
+import { getSettings, setSettings, savePlace, removePlace, loadCache, saveCache, requestPersistence } from './store.js';
+import { showRadar, hideRadar, setRadarTheme, initRadarControls } from './radar.js';
+
+const $ = (id) => document.getElementById(id);
+const TORONTO = { lat: 43.65, lon: -79.38 };
+const REFRESH_AFTER_MS = 10 * 60 * 1000;
+
+const app = { place: null, data: null, view: 'weather', fetching: false, lastFetch: 0, gpsNote: '' };
+
+// ---- theme ---------------------------------------------------------------------
+const darkMQ = window.matchMedia('(prefers-color-scheme: dark)');
+const isDark = () => { const t = getSettings().theme; return t === 'dark' || (t === 'auto' && darkMQ.matches); };
+
+function applyTheme() {
+  const t = getSettings().theme;
+  if (t === 'auto') document.documentElement.removeAttribute('data-theme');
+  else document.documentElement.setAttribute('data-theme', t);
+  document.querySelector('meta[name="theme-color"]').setAttribute('content', isDark() ? '#0b1220' : '#eef2f7');
+  setRadarTheme(isDark());
+}
+darkMQ.addEventListener('change', () => { applyTheme(); if (app.view === 'radar') openRadar(); });
+
+// ---- location ---------------------------------------------------------------------
+const round2 = (n) => Math.round(n * 100) / 100;
+
+function getGps() {
+  return new Promise((resolve) => {
+    if (!navigator.geolocation) return resolve(null);
+    navigator.geolocation.getCurrentPosition(
+      (p) => resolve({ lat: round2(p.coords.latitude), lon: round2(p.coords.longitude) }),
+      () => resolve(null),
+      { enableHighAccuracy: false, timeout: 9000, maximumAge: 10 * 60 * 1000 },
+    );
+  });
+}
+
+async function resolvePlace() {
+  const s = getSettings();
+  if (s.selected !== 'gps') {
+    const p = s.places.find((x) => x.id === s.selected);
+    if (p) { app.gpsNote = ''; return { ...p, isGps: false }; }
+  }
+  let g = await getGps();
+  app.gpsNote = '';
+  if (g) setSettings({ lastGps: g });
+  else if (s.lastGps) { g = s.lastGps; app.gpsNote = 'Using last known location'; }
+  else { g = TORONTO; app.gpsNote = 'Location unavailable — showing Toronto'; }
+  const cached = loadCache('gps');
+  return { id: 'gps', name: cached?.placeName || 'Current location', lat: g.lat, lon: g.lon, isGps: true };
+}
+
+// ---- data ---------------------------------------------------------------------------
+function build(payload) {
+  const hourly = buildHourly(payload.raw, payload.astro);
+  const daily = buildDaily(payload.raw, payload.astro, hourly);
+  const nowL = Date.now() + payload.astro.utcOffset * 1000;
+  let nowIdx = 0;
+  hourly.forEach((h, i) => { if (h.date.getTime() <= nowL) nowIdx = i; });
+  // Nowcast correction: nudge the next few hours by (observed - modelled) so "now" matches reality,
+  // fading out over ~4 hours as the models regain authority.
+  const obs = payload.eccc?.temp;
+  if (typeof obs === 'number' && hourly[nowIdx]) {
+    const delta = obs - hourly[nowIdx].temp;
+    if (Math.abs(delta) <= 6) {
+      for (let k = 0; k < 12 && hourly[nowIdx + k]; k++) {
+        const h = hourly[nowIdx + k];
+        h.temp += delta * Math.exp(-k / 4);
+        h.feels = feelsLike(h.temp, h.wind, h.dew);
+      }
+    }
+  }
+  return { ...payload, hourly, daily, nowIdx };
+}
+
+async function fetchAll(place) {
+  const [fc, astro, eccc, alerts] = await Promise.allSettled([
+    fetchForecast(place.lat, place.lon),
+    fetchAstro(place.lat, place.lon),
+    fetchECCC(place.lat, place.lon),
+    fetchAlerts(place.lat, place.lon),
+  ]);
+  if (fc.status !== 'fulfilled' || astro.status !== 'fulfilled') throw (fc.reason || astro.reason);
+  return {
+    place: { id: place.id, lat: place.lat, lon: place.lon },
+    raw: fc.value,
+    astro: astro.value,
+    eccc: eccc.status === 'fulfilled' ? eccc.value : null,
+    alerts: alerts.status === 'fulfilled' ? alerts.value : [],
+    alertsOk: alerts.status === 'fulfilled',
+    fetchedAt: Date.now(),
+  };
+}
+
+async function load(place, { force = false } = {}) {
+  if (app.fetching) return;
+  app.place = place;
+  const cached = loadCache(place.id);
+  const sameSpot = cached && Math.abs(cached.place.lat - place.lat) < 0.2 && Math.abs(cached.place.lon - place.lon) < 0.2;
+  if (sameSpot) {
+    try {
+      app.data = { ...build(cached), stale: true };
+      renderAll();
+    } catch { /* corrupt cache; fall through to fetch */ }
+    if (!force && Date.now() - cached.fetchedAt < 2 * 60 * 1000) { app.data.stale = false; renderAll(); return; }
+  } else {
+    app.data = null;
+    renderAll();
+  }
+  app.fetching = true; $('refresh').classList.add('spin');
+  try {
+    const fresh = await fetchAll(place);
+    const name = place.isGps ? (fresh.eccc?.place || place.name) : place.name;
+    fresh.placeName = name;
+    if (place.isGps) place.name = name;
+    saveCache(place.id, fresh);
+    app.data = build(fresh);
+    app.lastFetch = Date.now();
+  } catch (err) {
+    console.warn('fetch failed', err);
+    if (app.data) { app.data.offline = true; app.data.stale = true; }
+    else { app.data = { error: true }; }
+  } finally {
+    app.fetching = false; $('refresh').classList.remove('spin');
+  }
+  renderAll();
+}
+
+// ---- render ---------------------------------------------------------------------------
+function renderAll() {
+  const s = getSettings();
+  const d = app.data;
+  const name = app.place?.name || '…';
+  $('placeName').textContent = name;
+  $('placeSub').textContent = app.gpsNote || '';
+  $('placeSub').hidden = !app.gpsNote;
+  const w = $('weather');
+  if (!d) { w.innerHTML = skeleton(); return; }
+  if (d.error) { w.innerHTML = `<div class="card errcard"><b>Couldn’t load the forecast.</b><p>Check your connection and try again.</p><button class="btn" id="retry">Retry</button></div>`; return; }
+  w.innerHTML = renderWeather(d, s);
+  document.body.dataset.sky = w.querySelector('.hero')?.className.split(' ').pop() || '';
+}
+
+const skeleton = () => `<div class="skel hero-s"></div><div class="skel card-s"></div><div class="skel card-s tall"></div>`;
+
+// ---- views ---------------------------------------------------------------------------------
+function setView(v) {
+  app.view = v;
+  document.body.dataset.view = v;
+  document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('on', b.dataset.view === v));
+  if (v === 'radar') openRadar(); else hideRadar();
+}
+
+function openRadar() {
+  const p = app.place; if (!p) return;
+  const cur = app.data?.hourly?.[app.data.nowIdx];
+  const t = app.data?.eccc?.temp ?? cur?.temp;
+  showRadar({ lat: p.lat, lon: p.lon, dark: isDark(), kindHint: t !== undefined && t <= 0.5 ? 'snow' : 'rain' });
+}
+
+// ---- sheets ----------------------------------------------------------------------------------
+function openSheet(id) { $(id).classList.add('open'); $('scrim').classList.add('open'); document.body.classList.add('noscroll'); }
+function closeSheets() {
+  document.querySelectorAll('.sheet.open').forEach((e) => e.classList.remove('open'));
+  $('scrim').classList.remove('open'); document.body.classList.remove('noscroll');
+}
+
+function seg(group, options, current) {
+  return `<div class="seg" data-group="${group}">${options.map(([v, l]) => `<button data-val="${v}" class="${String(current) === String(v) ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+}
+
+function renderSettings() {
+  const s = getSettings();
+  $('settingsBody').innerHTML = `
+    <div class="row"><span>Units</span>${seg('units', [['metric', '°C · km/h · mm'], ['imperial', '°F · mph · in']], s.units)}</div>
+    <div class="row"><span>Appearance</span>${seg('theme', [['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark']], s.theme)}</div>
+    <div class="row"><span>Clock</span>${seg('clock24', [[false, '12-hour'], [true, '24-hour']], s.clock24)}</div>
+    <p class="fine">Forecast values are a consensus (median) of six weather models; precipitation chance is the share of models that produce precipitation. Settings and your last forecast are saved on this device.</p>`;
+}
+
+function renderLocations(results = null) {
+  const s = getSettings();
+  const row = (id, name, sub, active, removable) => `<div class="loc ${active ? 'active' : ''}" data-id="${esc(id)}"><button class="loc-main" data-pick="${esc(id)}"><b>${esc(name)}</b><small>${esc(sub || '')}</small></button>${removable ? `<button class="loc-x" data-del="${esc(id)}" aria-label="Remove ${esc(name)}">${UI_ICONS.close}</button>` : ''}</div>`;
+  let html = `<button class="loc gpsrow ${s.selected === 'gps' ? 'active' : ''}" data-pick="gps"><span class="gi">${UI_ICONS.gps}</span><span><b>Current location</b><small>Use GPS</small></span></button>`;
+  html += s.places.map((p) => row(p.id, p.name, p.sub, s.selected === p.id, true)).join('');
+  $('savedList').innerHTML = html;
+  const res = $('searchResults');
+  if (results === null) res.innerHTML = '';
+  else if (!results.length) res.innerHTML = '<p class="fine">No matches.</p>';
+  else res.innerHTML = results.map((r) => `<button class="loc" data-add='${esc(JSON.stringify(r))}'><span><b>${esc(r.name)}</b><small>${esc(r.sub)}</small></span><span class="plus">+</span></button>`).join('');
+}
+
+async function choose(id) {
+  setSettings({ selected: id });
+  closeSheets();
+  const place = await resolvePlace();
+  await load(place, { force: true });
+  if (app.view === 'radar') openRadar();
+}
+
+// ---- events -------------------------------------------------------------------------------------
+function bind() {
+  $('placeBtn').addEventListener('click', () => { renderLocations(); $('searchInput').value = ''; openSheet('locSheet'); });
+  $('settingsBtn').addEventListener('click', () => { renderSettings(); openSheet('settingsSheet'); });
+  $('refresh').addEventListener('click', async () => { const p = await resolvePlace(); await load(p, { force: true }); if (app.view === 'radar') openRadar(); });
+  $('scrim').addEventListener('click', closeSheets);
+  document.querySelectorAll('.sheet .close').forEach((b) => b.addEventListener('click', closeSheets));
+  $('tabs').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) setView(b.dataset.view); });
+  $('weather').addEventListener('click', (e) => { if (e.target.id === 'retry') resolvePlace().then((p) => load(p, { force: true })); });
+
+  $('settingsBody').addEventListener('click', (e) => {
+    const b = e.target.closest('.seg button'); if (!b) return;
+    const group = b.parentElement.dataset.group;
+    let val = b.dataset.val;
+    if (group === 'clock24') val = val === 'true';
+    setSettings({ [group]: val });
+    if (group === 'theme') applyTheme();
+    renderSettings();
+    if (app.data && !app.data.error) renderAll();
+  });
+
+  $('savedList').addEventListener('click', (e) => {
+    const del = e.target.closest('[data-del]');
+    if (del) { removePlace(del.dataset.del); renderLocations(); return; }
+    const pick = e.target.closest('[data-pick]');
+    if (pick) choose(pick.dataset.pick);
+  });
+
+  let timer;
+  $('searchInput').addEventListener('input', (e) => {
+    clearTimeout(timer);
+    const q = e.target.value.trim();
+    if (q.length < 2) { renderLocations(); return; }
+    timer = setTimeout(async () => {
+      try { renderLocations(await searchPlaces(q)); } catch { $('searchResults').innerHTML = '<p class="fine">Search unavailable offline.</p>'; }
+    }, 300);
+  });
+  $('searchResults').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-add]'); if (!b) return;
+    const r = JSON.parse(b.dataset.add);
+    savePlace(r);
+    choose(r.id);
+  });
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible' || !app.place) return;
+    if (Date.now() - app.lastFetch > REFRESH_AFTER_MS) resolvePlace().then((p) => load(p, { force: true }).then(() => { if (app.view === 'radar') openRadar(); }));
+    else if (app.data && !app.data.error) { app.data = { ...build(app.data), stale: false }; renderAll(); if (app.view === 'radar') openRadar(); }
+  });
+  window.addEventListener('online', () => app.place && resolvePlace().then((p) => load(p, { force: true })));
+}
+
+// ---- start ------------------------------------------------------------------------------------------
+async function start() {
+  applyTheme();
+  requestPersistence();
+  $('refresh').innerHTML = UI_ICONS.refresh;
+  $('settingsBtn').innerHTML = UI_ICONS.gear;
+  $('pinIcon').innerHTML = UI_ICONS.pin;
+  $('tabWeather').innerHTML = UI_ICONS.weather + '<span>Weather</span>';
+  $('tabRadar').innerHTML = UI_ICONS.radar + '<span>Radar</span>';
+  $('radarMe').innerHTML = UI_ICONS.gps;
+  $('radarPlay').innerHTML = UI_ICONS.pause;
+  initRadarControls();
+  bind();
+  document.body.dataset.view = 'weather';
+  // Paint from cache instantly (before GPS resolves) so the app never opens blank.
+  const s = getSettings();
+  const early = s.selected === 'gps' ? (s.lastGps && { id: 'gps', name: loadCache('gps')?.placeName || 'Current location', ...s.lastGps, isGps: true }) : s.places.find((p) => p.id === s.selected);
+  if (early) { app.place = early; const c = loadCache(early.id); if (c) { try { app.data = { ...build(c), stale: true }; renderAll(); } catch { /* ignore */ } } }
+  else renderAll();
+  const place = await resolvePlace();
+  app.data = early && app.data ? app.data : null;
+  await load(place);
+}
+
+start();
+
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
+}
