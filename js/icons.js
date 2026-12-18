@@ -13,7 +13,7 @@ const SUN = (cx = 24, cy = 24, r = 8, rays = true) => {
 const MOON = (cx = 24, cy = 24, s = 1) =>
   `<g transform="translate(${cx - 24 * s} ${cy - 24 * s}) scale(${s})"><path d="M31 8.5A15.5 15.5 0 1 0 40 35.5 12.5 12.5 0 0 1 31 8.5z" fill="var(--moon)"/></g>`;
 const CLOUD = (dx = 0, dy = 0, s = 1, dark = false) =>
-  `<g transform="translate(${dx} ${dy}) scale(${s})"><path d="M13 37h22a8.5 8.5 0 0 0 .8-17 11 11 0 0 0-21-1.5A9.3 9.3 0 0 0 13 37z" fill="var(${dark ? '--cloud-dark' : '--cloud'})"/></g>`;
+  `<g transform="translate(${dx} ${dy}) scale(${s})"><path d="M13 37h22a8.5 8.5 0 0 0 .8-17 11 11 0 0 0-21-1.5A9.3 9.3 0 0 0 13 37z" fill="var(${dark ? '--cloud-dark' : '--cloud'})" stroke="var(--cloud-stroke)" stroke-width="1.1" stroke-linejoin="round"/></g>`;
 const dropAt = (x, y) =>
   `<line x1="${x}" y1="${y}" x2="${x - 2.4}" y2="${y + 6}" stroke="#4DA3FF" stroke-width="2.6" stroke-linecap="round"/>`;
 const flakeAt = (x, y) =>

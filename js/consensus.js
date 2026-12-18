@@ -77,6 +77,7 @@ export function buildHourly(raw, astro) {
     const sumP = precips.filter(isNum).reduce((s, v) => s + v, 0);
     const sumS = snows.filter(isNum).reduce((s, v) => s + v, 0);
     out.push({
+      idx: i,
       time: times[i],
       date: wall(times[i]),
       temp,
@@ -194,4 +195,64 @@ export function nextChange(hourly, nowIdx, hours = 12, obsKind = null) {
     text: now ? `${nowKind === 'snow' ? 'Snow' : nowKind === 'mixed' ? 'Mixed precipitation' : 'Rain'} continuing for ${hours}+ h` : `No precipitation expected for ${hours} h`,
     hours: null, type: now ? 'continues' : 'dry',
   };
+}
+
+
+// ---------------------------------------------------------------------------
+// Day-detail helpers
+
+export const MODEL_LABELS = {
+  gem_seamless: 'Canadian (GEM/HRDPS)',
+  gfs_seamless: 'US (GFS)',
+  icon_seamless: 'German (ICON)',
+  ecmwf_ifs025: 'European (ECMWF)',
+  ukmo_seamless: 'UK Met Office',
+  meteofrance_seamless: 'Météo-France',
+};
+
+/** Aggregate a run of consensus hours (e.g. a day, or one night) into one set of numbers. */
+export function periodStats(raw, hours, isDay) {
+  if (!hours?.length) return null;
+  const models = raw.models.filter((m) => raw.hourly[`temperature_2m_${m}`]?.some(isNum));
+  const sumP = [], sumS = [];
+  for (const m of models) {
+    sumP.push(hours.reduce((a, h) => a + (raw.hourly[`precipitation_${m}`]?.[h.idx] || 0), 0));
+    sumS.push(hours.reduce((a, h) => a + (raw.hourly[`snowfall_${m}`]?.[h.idx] || 0), 0));
+  }
+  const n = sumP.length || 1;
+  const pop = sumP.filter((v) => v >= WET_DAILY_MM).length / n;
+  const amount = mean(sumP);
+  const snowAmt = mean(sumS);
+  const snowFrac = snowShare(snowAmt, amount);
+  const col = (k) => hours.map((h) => h[k]).filter(isNum);
+  const cloud = median(col('cloud'));
+  const wet = hours.filter((h) => h.pop >= 0.4 && h.amount >= 0.1);
+  return {
+    hours,
+    hi: Math.max(...col('temp')), lo: Math.min(...col('temp')),
+    feelsHi: Math.max(...col('feels')), feelsLo: Math.min(...col('feels')),
+    pop, amount, snowAmt, snowFrac, cloud,
+    wind: median(col('wind')), gust: Math.max(...col('gust'), 0),
+    dir: vectorDir(hours.map((h) => [h.wind, h.dir])),
+    humidity: mean(col('humidity')), dew: mean(col('dew')),
+    pressure: mean(col('pressure')),
+    cond: condition({ cloud, pop, amount, snowFrac, day: isDay, perHour: false }),
+    wetFrom: wet[0]?.date ?? null, wetTo: wet.length ? new Date(wet[wet.length - 1].date.getTime() + 3600000) : null,
+    wetHours: wet.length,
+  };
+}
+
+/** What each individual model says for one date (for the transparency table). */
+export function modelBreakdown(raw, date) {
+  const times = raw.hourly.time;
+  const idx = [];
+  times.forEach((t, i) => { if (t.startsWith(date)) idx.push(i); });
+  return raw.models.map((m) => {
+    const g = (v) => raw.hourly[`${v}_${m}`];
+    const T = idx.map((i) => g('temperature_2m')?.[i]).filter(isNum);
+    if (!T.length) return null;
+    const precip = idx.reduce((a, i) => a + (g('precipitation')?.[i] || 0), 0);
+    const snow = idx.reduce((a, i) => a + (g('snowfall')?.[i] || 0), 0);
+    return { key: m, label: MODEL_LABELS[m] || m, hi: Math.max(...T), lo: Math.min(...T), precip, snow, wet: precip >= WET_DAILY_MM };
+  }).filter(Boolean);
 }

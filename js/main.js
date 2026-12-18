@@ -2,6 +2,7 @@ import { fetchForecast, fetchAstro, fetchECCC, fetchAlerts, searchPlaces } from 
 import { buildHourly, buildDaily } from './consensus.js';
 import { feelsLike } from './util.js';
 import { renderWeather, esc } from './ui.js';
+import { renderDayDetail } from './day.js';
 import { UI_ICONS } from './icons.js';
 import { getSettings, setSettings, savePlace, removePlace, loadCache, saveCache, requestPersistence } from './store.js';
 import { showRadar, hideRadar, setRadarTheme, initRadarControls } from './radar.js';
@@ -10,7 +11,7 @@ const $ = (id) => document.getElementById(id);
 const TORONTO = { lat: 43.65, lon: -79.38 };
 const REFRESH_AFTER_MS = 10 * 60 * 1000;
 
-const app = { place: null, data: null, view: 'weather', fetching: false, lastFetch: 0, gpsNote: '' };
+const app = { place: null, data: null, view: 'weather', fetching: false, lastFetch: 0, gpsNote: '', day: null, mainScroll: 0 };
 
 // ---- theme ---------------------------------------------------------------------
 const darkMQ = window.matchMedia('(prefers-color-scheme: dark)');
@@ -187,10 +188,40 @@ function renderAll() {
   const w = $('weather');
   if (!d) { w.innerHTML = skeleton(); return; }
   if (d.error) { w.innerHTML = `<div class="card errcard"><b>Couldn’t load the forecast.</b><p>Check your connection and try again.</p><button class="btn" id="retry">Retry</button></div>`; return; }
+  if (app.day) {
+    const html = renderDayDetail(d, s, app.day);
+    if (html) { w.innerHTML = html; centerStrip(); if (s.theme === 'sky') applyTheme(); return; }
+    app.day = null; // that day is no longer in the forecast
+  }
   w.innerHTML = renderWeather(d, s);
   if (s.theme === 'sky') applyTheme();
   document.body.dataset.sky = w.querySelector('.hero')?.className.split(' ').pop() || '';
 }
+
+// ---- single-day detail ------------------------------------------------------------------
+function centerStrip() {
+  const st = document.getElementById('dstrip');
+  const now = st?.querySelector('.hr.now');
+  if (now) st.scrollLeft = Math.max(0, now.offsetLeft - 24);
+}
+
+function showDay(date, push) {
+  const had = !!app.day;
+  if (!had) app.mainScroll = $('weather').scrollTop;
+  app.day = date;
+  if (push) { if (had) history.replaceState({ day: date }, ''); else history.pushState({ day: date }, ''); }
+  renderAll();
+  $('weather').scrollTop = 0;
+}
+
+function hideDay() {
+  if (!app.day) return;
+  app.day = null;
+  renderAll();
+  $('weather').scrollTop = app.mainScroll || 0;
+}
+
+function closeDay() { if (history.state?.day) history.back(); else hideDay(); }
 
 const skeleton = () => `<div class="skel hero-s"></div><div class="skel card-s"></div><div class="skel card-s tall"></div>`;
 
@@ -256,8 +287,26 @@ function bind() {
   $('refresh').addEventListener('click', async () => { rerollSky(); applySky(); const p = await resolvePlace(); await load(p, { force: true }); if (app.view === 'radar') openRadar(); });
   $('scrim').addEventListener('click', closeSheets);
   document.querySelectorAll('.sheet .close').forEach((b) => b.addEventListener('click', closeSheets));
-  $('tabs').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) setView(b.dataset.view); });
-  $('weather').addEventListener('click', (e) => { if (e.target.id === 'retry') resolvePlace().then((p) => load(p, { force: true })); });
+  $('tabs').addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.view === 'weather' && app.view === 'weather' && app.day) { closeDay(); return; } // tapping the active tab goes back to the overview
+    setView(b.dataset.view);
+  });
+  $('weather').addEventListener('click', (e) => {
+    if (e.target.id === 'retry') { resolvePlace().then((p) => load(p, { force: true })); return; }
+    if (e.target.closest('[data-act="back"]')) { closeDay(); return; }
+    const t = e.target.closest('[data-day]');
+    if (t) showDay(t.dataset.day, true);
+  });
+  $('weather').addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    const t = e.target.closest?.('[data-day][role="button"]');
+    if (t) { e.preventDefault(); showDay(t.dataset.day, true); }
+  });
+  window.addEventListener('popstate', (e) => {
+    if (e.state?.day) showDay(e.state.day, false);
+    else hideDay();
+  });
 
   $('settingsBody').addEventListener('click', (e) => {
     const b = e.target.closest('.seg button'); if (!b) return;
@@ -303,6 +352,7 @@ function bind() {
 
 // ---- start ------------------------------------------------------------------------------------------
 async function start() {
+  if (history.state?.day) history.replaceState(null, ''); // a reload must not resurrect an old day view
   skyPick.day = SKY.day[Math.floor(Math.random() * SKY.day.length)];
   applyTheme();
   requestPersistence();

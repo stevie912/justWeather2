@@ -258,6 +258,79 @@ input[type="range"] { width: 100%; accent-color: var(--accent); margin: 0; heigh
 .hero-s { height: 250px; margin-top: 6px; } .card-s { height: 200px; } .card-s.tall { height: 340px; }
 @keyframes sh { from { background-position: 100% 0; } to { background-position: -100% 0; } }
 
+/* ---------- Tap targets ---------- */
+.tap { cursor: pointer; }
+.hero.tap:active { filter: brightness(.96); }
+.hero .more { margin-top: 8px; text-align: center; font-size: 12.5px; opacity: .85; }
+.drow { grid-template-columns: 46px 34px 54px minmax(0, 1fr) 36px 10px; }
+.drow.tap { border-radius: 10px; }
+.drow.tap:active { background: var(--hair); }
+.dchev { width: 10px; height: 14px; color: var(--muted); opacity: .65; }
+.hr.now { background: var(--card-2); border-radius: 12px; }
+.hr.now .hr-t { color: var(--accent); }
+.hr.past { opacity: .5; }
+
+/* ---------- Day detail ---------- */
+.dayview { padding-bottom: 6px; }
+.daynav { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; margin: 6px 0 0; }
+.dback { display: inline-flex; align-items: center; gap: 2px; color: var(--accent); font-weight: 600; padding: 8px 8px 8px 0; justify-self: start; }
+.dback svg { width: 22px; height: 22px; }
+.dtitle { text-align: center; line-height: 1.15; }
+.dtitle b { font-size: 18px; font-weight: 650; display: block; }
+.dtitle small { font-size: 12px; }
+.dpn { display: flex; gap: 6px; justify-self: end; }
+.dpn button { width: 38px; height: 38px; border-radius: 50%; background: var(--card); box-shadow: var(--shadow); display: grid; place-items: center; color: var(--text); }
+.dpn button svg { width: 20px; height: 20px; }
+.dpn button:disabled { opacity: .3; box-shadow: none; }
+:root[data-theme="sky"] .dpn button, :root[data-theme="sky"] .pcard, :root[data-theme="sky"] .models { backdrop-filter: blur(18px) saturate(1.25); -webkit-backdrop-filter: blur(18px) saturate(1.25); }
+
+.sum-top { display: flex; align-items: center; gap: 14px; }
+.sum-ico { width: 86px; height: 86px; flex: none; }
+.sum-ico svg { width: 100%; height: 100%; }
+.sum-cond { font-size: 20px; font-weight: 650; }
+.sum-hl b { font-size: 36px; font-weight: 300; letter-spacing: -1px; }
+.sum-hl span { font-size: 21px; color: var(--muted); }
+.sum-agree { margin-top: 2px; }
+.sum-text { margin: 12px 0 0; font-size: 15.5px; line-height: 1.5; }
+
+.pgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+.pcard { background: var(--card); border-radius: 20px; padding: 12px 12px 8px; box-shadow: var(--shadow); min-width: 0; }
+.pcard.off { opacity: .6; }
+.pcard h3 { margin: 0 0 8px; font-size: 13px; font-weight: 650; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); display: flex; flex-direction: column; gap: 1px; }
+.pcard h3 small { font-size: 11px; font-weight: 500; letter-spacing: 0; text-transform: none; }
+.pc-top { display: flex; align-items: center; gap: 8px; }
+.pc-ico { width: 46px; height: 46px; flex: none; }
+.pc-ico svg { width: 100%; height: 100%; }
+.pc-big { font-size: 30px; font-weight: 350; line-height: 1; letter-spacing: -1px; }
+.pc-big small { display: block; font-size: 11px; letter-spacing: 0; font-weight: 600; text-transform: uppercase; margin-bottom: 2px; }
+.pc-sub { font-size: 12px; color: var(--muted); margin-top: 2px; min-height: 15px; }
+.pc-cond { font-weight: 650; margin: 8px 0 4px; font-size: 14.5px; }
+.pc-list { margin: 0; }
+.pc-list > div { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: 13px; padding: 6px 0; border-top: 1px solid var(--hair); }
+.pc-list dt { color: var(--muted); }
+.pc-list dd { margin: 0; font-weight: 600; display: flex; align-items: center; gap: 3px; text-align: right; flex-wrap: wrap; justify-content: flex-end; }
+.pc-list dd small { font-weight: 500; }
+.pc-list .warrow { width: 13px; height: 13px; }
+
+.wa { fill: var(--muted); }
+.tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.tile { background: var(--card-2); border-radius: 14px; padding: 10px 12px 8px; min-width: 0; }
+.tk { font-size: 11.5px; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+.tv { font-size: 22px; font-weight: 600; margin-top: 2px; }
+.ts { font-size: 12px; color: var(--muted); }
+.spark { width: 100%; height: 30px; margin-top: 6px; display: block; }
+
+.models { padding: 12px 14px; }
+.models summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 8px; font-weight: 650; }
+.models summary::-webkit-details-marker { display: none; }
+.models summary small { margin-left: auto; font-weight: 500; }
+.mtab { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 13.5px; }
+.mtab th { color: var(--muted); font-weight: 600; font-size: 11.5px; text-transform: uppercase; letter-spacing: .04em; }
+.mtab th, .mtab td { padding: 7px 4px; text-align: right; border-top: 1px solid var(--hair); }
+.mtab th:first-child, .mtab td:first-child { text-align: left; }
+.mtab thead th { border-top: 0; }
+.mtab tr.cons td { font-weight: 700; }
+
 /* ---------- Sky mode: photo backgrounds + frosted glass ---------- */
 #skybg { display: none; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: var(--bg); }
 :root[data-theme="sky"] #skybg { display: block; }
@@ -295,3 +368,14 @@ input[type="range"] { width: 100%; accent-color: var(--accent); margin: 0; heigh
 @media (min-width: 700px) {
   .topbar { padding-left: max(14px, calc(50vw - 280px)); padding-right: max(14px, calc(50vw - 280px)); }
 }
+
+.hr-p.dim { color: var(--muted); opacity: .55; font-weight: 500; }
+
+/* Soft outline so white clouds stay visible on light cards */
+:root { --cloud-stroke: #aebbd0; }
+:root[data-theme="dark"], :root[data-theme="sky"][data-tone="night"] { --cloud-stroke: transparent; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme]) { --cloud-stroke: transparent; } }
+
+/* Sky mode: keep the day-view header readable over the photo */
+:root[data-theme="sky"] .dback, :root[data-theme="sky"] .dtitle { background: var(--card); border-radius: 14px; padding: 6px 12px; backdrop-filter: blur(18px) saturate(1.25); -webkit-backdrop-filter: blur(18px) saturate(1.25); box-shadow: var(--shadow); }
+:root[data-theme="sky"] .dback { padding-left: 6px; }
