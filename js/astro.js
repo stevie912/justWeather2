@@ -110,9 +110,8 @@ export function skyHtml(s, date = null) {
   if (!today) return '';
   let list;
   if (date) {
-    const n = dayNum(date);
-    list = staticEvents(date, 0).filter((e) => Math.abs(e.n - n) <= e.span);
-    const a = auroraEvent(date); if (a) list.push(a);
+    list = staticEvents(date, 10); // same look-ahead as the overview, counted from the day being viewed
+    const a = auroraEvent(date); if (a) list.unshift(a);
   } else {
     list = staticEvents(today, 10);
     const a = auroraEvent(null); if (a) list.unshift(a);
@@ -120,9 +119,8 @@ export function skyHtml(s, date = null) {
   if (!list.length) return '';
   const when = (e) => {
     if (!e.n) return '';
-    const d = e.n - dayNum(today);
-    if (date) return '';
-    return d <= 0 ? 'tonight' : d === 1 ? 'tomorrow' : `in ${d} days`;
+    const d = e.n - dayNum(date || today);
+    return d <= 0 ? (date && date !== today ? 'that night' : 'tonight') : d === 1 ? 'tomorrow' : `in ${d} days`;
   };
   return `<div class="astro"><h3>In the night sky</h3>${list.map((e) => `<div class="ae k-${e.kind.toLowerCase()}${e.weak ? ' weak' : ''}"><span class="ak">${e.kind}</span><div><b>${esc(e.title)}</b>${when(e) ? ` <em>${when(e)}</em>` : ''}<small>${esc(e.note)}</small></div></div>`).join('')}</div>`;
 }
